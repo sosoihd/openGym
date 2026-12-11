@@ -84,6 +84,17 @@ describe('photoCandidates', () => {
     expect(photoCandidates(EXDB, vague).sure).toBe(false)
   })
 
+  it('still finds the movement when the library names it with a word less (gym test: a standing press)', () => {
+    const obs = cleanObservation({ kind: 'shoulder-press', movement: 'standing plate-loaded shoulder press', target: 'front delts', confidence: 0.8 }, { targets: TARGETS })
+    const r = photoCandidates(EXDB, obs, { like: EXDB.find(e => e.n === 'lever lying leg curl'), max: 9 })
+    const top = r.candidates[0]
+    expect(top.ex.mk).toBe('shoulder-press')
+    expect(top.ex.n).toMatch(/shoulder press/)
+    expect(top.why).toEqual(expect.arrayContaining(['movement', 'muscle']))
+    // The reverse press trains the rear delts: last, not first.
+    expect(r.candidates.at(-1).ex.n).toMatch(/reverse/)
+  })
+
   it('falls back to the equipment value for a cable station', () => {
     const obs = cleanObservation({ eq: 'cable', attachment: 'rope', movement: 'triceps pushdown', target: 'triceps', confidence: 0.8 }, { targets: TARGETS })
     const r = photoCandidates(EXDB, obs)

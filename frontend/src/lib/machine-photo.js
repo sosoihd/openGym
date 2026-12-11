@@ -33,6 +33,9 @@ const TEXT_MAX = 60
 export const SURE_CONFIDENCE = 0.6
 const SURE_MARGIN = 2
 
+// Words a model puts in a movement that say nothing about which exercise it is.
+const FILLER = new Set(['machine', 'plate', 'loaded', 'degree', 'lever', 'leverage', 'the', 'and', 'with', 'using', 'exercise'])
+
 const isMap = v => !!v && typeof v === 'object' && !Array.isArray(v)
 const text = v => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, TEXT_MAX) : '')
 const lower = v => text(v).toLowerCase()
@@ -94,6 +97,12 @@ export function photoCandidates(list, obs, { like = null, usage = {}, brands = n
   const words = [obs.movement, obs.attachment].filter(Boolean).join(' ')
   const hits = words ? searchExercises(pool, words) : []
   const rank = new Map(hits.map((e, i) => [e.id, i]))
+  // The whole phrase is all or nothing: "standing shoulder press" finds no "lever shoulder press"
+  // (the first test at a gym, a standing press the catalogue only has seated). So each telling
+  // word counts on its own too, for a share of the points.
+  const tokens = [...new Set(words.split(/[^a-z0-9]+/).filter(w => w.length > 2 && !FILLER.has(w)))]
+  const tokenHits = tokens.map(w => new Set(searchExercises(pool, w).map(e => e.id)))
+  const share = ex => (tokens.length ? tokenHits.filter(s => s.has(ex.id)).length / tokens.length : 0)
   const brandKey = cleanBrand(obs.brand).toLowerCase()
   const tg = obs.target || (like && like.tg) || ''
 
@@ -101,6 +110,10 @@ export function photoCandidates(list, obs, { like = null, usage = {}, brands = n
     let score = 0
     const why = []
     if (rank.has(ex.id)) { score += 4 + (rank.get(ex.id) < 3 ? 1 : 0); why.push('movement') }
+    else {
+      const part = share(ex)
+      if (part > 0) { score += 3 * part; if (part >= 0.5) why.push('movement') }
+    }
     if (tg && ex.tg === tg) { score += 3; why.push('muscle') }
     else if (like && like.bp && ex.bp === like.bp) score += 1
     if (brandKey && brands && (brands.get(ex.id) || []).some(b => cleanBrand(b).toLowerCase() === brandKey)) { score += 3; why.push('brand') }
