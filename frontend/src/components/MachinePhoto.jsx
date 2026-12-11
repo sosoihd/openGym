@@ -50,7 +50,7 @@ function MachinePhoto({ file, like, onPick, onCreate, close }) {
         setStep('done')
       } catch (e) {
         if (gone) return
-        setError(e && e.message ? e.message : String(e))
+        setError(e && e.code === 'incomplete' ? 'incomplete' : (e && e.message ? e.message : String(e)))
         setStep('error')
       }
     })()
@@ -70,7 +70,9 @@ function MachinePhoto({ file, like, onPick, onCreate, close }) {
       {step === 'reading' ? t('Preparing the photo…') : t('Asking the Coach what this machine is…')}
     </p>}
     {step === 'error' && <>
-      <p className="small" role="alert" style={{ lineHeight: 1.5 }}>{t('The Coach could not read this photo: {0}', error)}</p>
+      <p className="small" role="alert" style={{ lineHeight: 1.5 }}>{error === 'incomplete'
+        ? t('The camera had not finished saving the photo. Take it again.')
+        : t('The Coach could not read this photo: {0}', error)}</p>
     </>}
     {step === 'done' && obs && <>
       {/* What the Coach saw, as it said it: the point of a test build is to check this. */}
@@ -87,6 +89,9 @@ function MachinePhoto({ file, like, onPick, onCreate, close }) {
               <div><b>{t('Confidence')}</b>: {Math.round(obs.confidence * 100)}%</div>
             </>}
       </div>
+      {obs.gym && obs.confidence < 0.5 && <p className="small dim" style={{ margin: '0 0 12px', lineHeight: 1.5 }}>
+        {t('Not sure. Try again from the side, with the whole machine in the frame and close enough to fill it.')}
+      </p>}
       {result && result.candidates.length > 0 && <section aria-label={t('From your photo')}>
         <h4 className="sec">{t('From your photo')}</h4>
         <div className="list">

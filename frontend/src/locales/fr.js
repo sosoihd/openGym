@@ -6081,4 +6081,6 @@ export default {
   "This does not look like gym equipment.": "Cela ne ressemble pas à un équipement de salle.",
   "You did it before": "Déjà fait",
   "not a listed machine": "machine hors liste",
+  "The camera had not finished saving the photo. Take it again.": "L’appareil photo n’avait pas fini d’enregistrer la photo. Reprends-la.",
+  "Not sure. Try again from the side, with the whole machine in the frame and close enough to fill it.": "Pas sûr. Réessaie de profil, avec toute la machine dans le cadre et assez près pour la remplir.",
 }

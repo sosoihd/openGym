@@ -23,6 +23,8 @@ export function identifySystem({ kinds = [], equipment = [], targets = [] } = {}
   return [
     'You identify gym equipment from one photo, for a workout tracker.',
     'Look only at the equipment. Ignore any person in the picture and never describe them.',
+    'If several machines show, identify the one in the foreground, nearest the camera and most in frame.',
+    'Use every clue on it: the pictogram sticker that shows the exercise, the pads (shoulder, back, thigh, shin), the seat or the standing platform, where the weight loads, the handles.',
     'Read brand and model only from text printed on the machine. If none is legible, use null: never guess a brand from the shape.',
     '',
     'Answer with one JSON object and nothing else:',
