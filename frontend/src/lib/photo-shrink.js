@@ -12,17 +12,33 @@ export function fitWithin(w, h, max) {
 export const dataOf = url => String(url || '').replace(/^data:[^,]*,/, '')
 
 // Some Android camera apps hand the photo over before they have finished writing it: the bottom
-// of the picture is then missing (grey, or black once drawn). A whole JPEG ends with the EOI
-// marker FF D9 (padding after it is allowed), so the file is read again, a little later, until
-// it does. Other formats are not checked.
+// of the picture is then missing (grey, or black once drawn). So the main image is followed
+// through its segments to its own end marker (FF D9). The end of the file proves nothing: phones
+// append an HDR gain map (a second JPEG) and maker data after it, and an EXIF thumbnail has an
+// FF D9 of its own near the start. Other formats are not checked.
 const isJpeg = b => b.length > 3 && b[0] === 0xff && b[1] === 0xd8
-/** Whether a JPEG's bytes are all there: FF D9 at the end, give or take trailing padding. */
+/** Whether the main image of a JPEG is all there, whatever follows it. */
 export function jpegComplete(bytes) {
   const b = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes)
   if (!isJpeg(b)) return true
-  let end = b.length
-  while (end > 2 && b[end - 1] === 0x00) end--
-  return b[end - 2] === 0xff && b[end - 1] === 0xd9
+  const n = b.length
+  let pos = 2
+  while (pos + 1 < n) {
+    if (b[pos] !== 0xff) return false
+    const m = b[pos + 1]
+    if (m === 0xff) { pos += 1; continue }                       // fill byte
+    if (m === 0xd9) return true                                  // the main image's end
+    if (m === 0x01 || (m >= 0xd0 && m <= 0xd8)) { pos += 2; continue }
+    if (pos + 3 >= n) return false
+    const len = (b[pos + 2] << 8) | b[pos + 3]
+    pos += 2 + len                                                // a segment: APPn, DQT, SOF, DHT...
+    if (pos > n) return false
+    if (m === 0xda) {
+      // Scan data runs to the next marker that is not stuffing (FF 00) or a restart (FF D0-D7).
+      while (pos + 1 < n && !(b[pos] === 0xff && b[pos + 1] !== 0x00 && !(b[pos + 1] >= 0xd0 && b[pos + 1] <= 0xd7))) pos++
+    }
+  }
+  return false
 }
 
 const wait = ms => new Promise(r => setTimeout(r, ms))
