@@ -109,6 +109,8 @@ import { youtubeSearchUrl } from './lib/youtube.js'
 import { openExternal } from './components/CustomMedia.jsx'
 import { repeatSessionEntries } from './lib/session-repeat.js'
 import { swapActiveExercise } from './lib/active-exercise-swap.js'
+import { photoReady } from './lib/machine-photo-ai.js'
+import { machinePhotoSheet } from './components/MachinePhoto.jsx'
 import WarmupConfig from './components/WarmupConfig.jsx'
 import { warmupModeOf, ownRowsOf } from './lib/warmup-ramp.js'
 import { useSheetKeyboard, useRevealActiveChip, tappable } from './lib/use-sheet-keyboard.js'
@@ -1846,11 +1848,13 @@ export const addToRoutineSheet = ex => ui().openSheet(close => <AddToRoutine ex=
 function CustomExForm({ existing, prefill, onDone, close }) {
   const nameRef = useRef(null)
   const onNameFocus = useSheetKeyboard(nameRef)
-  const [n, setN] = useState(existing ? existing.n : (prefill || ''))
+  // `prefill`: a name, or a draft from swap by photo (lib/machine-photo.js customDraft).
+  const draft = prefill && typeof prefill === 'object' ? prefill : null
+  const [n, setN] = useState(existing ? existing.n : (draft ? draft.n || '' : (prefill || '')))
   const [aliases, setAliases] = useState(() => normalizeAliases(existing?.aliases).join(', '))
   const [aliasesOpen, setAliasesOpen] = useState(false)
-  const [bp, setBp] = useState(existing ? existing.bp : '')
-  const [eq, setEq] = useState(existing ? (existing.eq || '') : '')
+  const [bp, setBp] = useState(existing ? existing.bp : (draft?.bp || ''))
+  const [eq, setEq] = useState(existing ? (existing.eq || '') : (draft?.eq || ''))
   // Your own kit it needs (#323): it then shows only at gyms whose profile has it.
   const [kit, setKit] = useState(() => kitOf(existing))
   const knownKitList = knownKit(useStore.getState().S)
@@ -2055,6 +2059,8 @@ function usageMap(st) {
 const SAME = '≈'
 function ExercisePicker({ onPick, title, close, like, actionIcon, backups, askCoach }) {
   const st = useStore(s => s.S)
+  const coachLocal = useStore(s => s.coachLocal)
+  const photoRef = useRef(null)
   const isSwap = !!like || title === t('Swap exercise') || title === t('Replace exercise') || title === 'Swap exercise' || title === 'Replace exercise'
   const quickIcon = actionIcon || (isSwap ? 'swap' : 'plus')
   const quickLabel = e => isSwap
@@ -2203,6 +2209,18 @@ function ExercisePicker({ onPick, title, close, like, actionIcon, backups, askCo
     {/* The Coach's pick, when one is set up (#1003): it knows the workout, the gym and the
         history, and answers in the workout's own sheet (components/WorkoutCoachSheet.jsx). */}
     {askCoach && !q.trim() && <Button icon="sparkles" className="picker-coach" onClick={() => { close(); askCoach() }}>{t('Ask the Coach for a swap')}</Button>}
+    {/* Swap by photo (docs/dev/PHOTO_SWAP.md): the machine you are at, found from a picture. */}
+    {MOBILE && photoReady(coachLocal) && !q.trim() && <>
+      <input ref={photoRef} type="file" accept="image/*" capture="environment" hidden onChange={e => {
+        const file = e.target.files && e.target.files[0]
+        e.target.value = ''
+        if (!file) return
+        const likeRow = likeEx
+        close()
+        machinePhotoSheet({ file, like: likeRow, onPick, onCreate: d => customExSheet(null, ex => onPick(ex), d) })
+      }} />
+      <Button icon="image" className="picker-coach" onClick={() => photoRef.current?.click()}>{t('Photo of the machine')}</Button>
+    </>}
     {/* The slot's planned substitutes, first, while nothing is typed: the plan already knows. */}
     {backupList.length > 0 && !q.trim() && <>
       <h4 className="sec">{t('Your backups')}</h4>

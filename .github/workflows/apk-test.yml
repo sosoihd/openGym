@@ -1,0 +1,74 @@
+# A test APK for a feature branch, on a fork: build it, then download it on the phone from the
+# "test-build" pre-release. Debug-signed, so it installs without any key, and as its own app
+# ("openGym test", ch.duartesantos.opengym.test) next to the real one. 180 px media only, as the
+# rest of CI. Not a release: the signed APK is still made on the release machine.
+name: Test APK
+
+on:
+  push:
+    branches: ['feat/**']
+    paths-ignore: ['docs/**', '**/*.md']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: test-apk
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    # Forks only: upstream builds its APKs elsewhere.
+    if: github.repository != 'DuarteSantos8/openGym'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      GRADLE_OPTS: -Dorg.gradle.daemon=false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Web build and Capacitor sync
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build:mobile
+
+      - name: Debug APK (sideload flavour)
+        working-directory: frontend/android
+        run: ./gradlew --no-daemon assembleSideloadDebug
+
+      - name: Name it
+        id: apk
+        run: |
+          SRC=$(ls frontend/android/app/build/outputs/apk/sideload/debug/*.apk | head -1)
+          OUT="openGym-test-${GITHUB_SHA::7}.apk"
+          cp "$SRC" "$OUT"
+          sha256sum "$OUT" | tee "$OUT.sha256"
+          echo "file=$OUT" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: openGym-test-apk
+          path: ${{ steps.apk.outputs.file }}
+          retention-days: 14
+
+      # One rolling pre-release, replaced by every build: a direct .apk link that opens on a phone.
+      - name: Publish as the test-build pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete test-build --yes --cleanup-tag 2>/dev/null || true
+          gh release create test-build "${{ steps.apk.outputs.file }}" "${{ steps.apk.outputs.file }}.sha256" \
+            --prerelease --target "$GITHUB_SHA" --title "Test APK (${GITHUB_REF_NAME}, ${GITHUB_SHA::7})" \
+            --notes "Debug build of ${GITHUB_REF_NAME} at ${GITHUB_SHA}. Installs as \"openGym test\" next to the real app."
